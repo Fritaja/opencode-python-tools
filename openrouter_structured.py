@@ -27,6 +27,55 @@ def extract_usage(usage):
     }
 
 
+def classify_number_with_ai(number: float) -> NumberResult:
+    api_key = os.getenv("OPENROUTER_API_KEY")
+
+    if not api_key:
+        raise RuntimeError("OpenRouter API key is missing.")
+
+    with OpenRouter(api_key=api_key) as client:
+        response = client.chat.send(
+            model="openai/gpt-4o-mini",
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        f"Classify the number {number}. "
+                        "Return only JSON with these fields: "
+                        "number, classification, valid. "
+                        "Set valid to true."
+                    ),
+                }
+            ],
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "number_result",
+                    "strict": True,
+                    "schema": {
+                        **NumberResult.model_json_schema(),
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            max_completion_tokens=120,
+            stream=False,
+        )
+
+    content = response.choices[0].message.content
+
+    if not isinstance(content, str) or not content:
+        raise ValueError("AI returned no text response.")
+
+    result = validate_ai_response(content)
+
+    if result.number != number:
+        raise ValueError("AI returned a different number.")
+
+    return result
+
+
+
 def main():
     api_key = os.getenv("OPENROUTER_API_KEY")
 
