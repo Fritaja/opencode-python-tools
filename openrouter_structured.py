@@ -1,4 +1,5 @@
 import os
+import time
 
 from openrouter import OpenRouter
 from pydantic import ValidationError
@@ -10,6 +11,21 @@ def validate_ai_response(content: str) -> NumberResult:
     return NumberResult.model_validate_json(content)
 
 
+def calculate_total_tokens(prompt_tokens: int, completion_tokens: int) -> int:
+    return prompt_tokens + completion_tokens
+
+
+def extract_usage(usage):
+    if usage is None:
+        return None
+
+    return {
+        "prompt_tokens": usage.prompt_tokens,
+        "completion_tokens": usage.completion_tokens,
+        "total_tokens": usage.total_tokens,
+        "cost": getattr(usage, "cost", None),
+    }
+
 
 def main():
     api_key = os.getenv("OPENROUTER_API_KEY")
@@ -19,6 +35,7 @@ def main():
         return
 
     with OpenRouter(api_key=api_key) as client:
+        start_time = time.perf_counter()
         response = client.chat.send(
             model="openai/gpt-4o-mini",
             messages=[
@@ -48,6 +65,29 @@ def main():
             max_completion_tokens=120,
             stream=False,
         )
+
+        elapsed_time = time.perf_counter() - start_time
+
+        print(f"API response time: {elapsed_time:.2f} seconds")
+
+    
+    
+    usage_data = extract_usage(response.usage)
+
+    if usage_data is not None:
+        print("Prompt tokens:", usage_data["prompt_tokens"])
+        print("Completion tokens:", usage_data["completion_tokens"])
+        print("Total tokens:", usage_data["total_tokens"])
+
+        cost = usage_data["cost"]
+
+        if cost is not None:
+            print(f"API cost: ${cost:.6f}")
+        else:
+            print("API cost: not available in SDK response")
+    else:
+        print("Token usage not available.")
+
 
     content = response.choices[0].message.content
 
