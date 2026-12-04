@@ -112,6 +112,42 @@ Validated result: {'number': -8.0, 'classification': 'negative', 'valid': True}
 
 API usage, costs, and response times vary between requests.
 
+## API Reliability
+
+The project includes a custom API reliability module (`api_reliability.py`) for handling temporary OpenRouter API failures.
+
+### Features
+
+- Automatic retries for selected temporary API errors.
+- Exponential backoff with full jitter.
+- Configurable maximum attempts and delay limits.
+- OpenRouter timeout error handling.
+- HTTP 429 rate-limit handling with `Retry-After` support.
+- Support for numeric and HTTP-date `Retry-After` values.
+- Protection against excessive retry delays.
+- No automatic retries for HTTP 400 or Pydantic validation errors.
+
+### Retry Configuration
+
+- Maximum attempts: 3
+- Initial backoff delay: 1 second
+- Maximum delay between attempts: 10 seconds
+- OpenRouter SDK request timeout: 30 seconds
+
+The SDK's built-in retries are disabled to avoid overlapping retry mechanisms.
+
+### Error Handling
+
+The retry mechanism handles selected temporary errors, including HTTP 429, 503, 504, OpenRouter timeout errors, and Python connection and timeout errors.
+
+When a valid `Retry-After` value exceeds the configured delay limit, the original error is raised instead of retrying too early.
+
+Retries can generate additional API requests and costs.
+
+### Testing
+
+The reliability module is tested using pytest and mocked responses, without live OpenRouter API calls.
+
 ## MCP Server
 
 The MCP server is implemented in:
@@ -226,7 +262,7 @@ python -m pytest -q
 Latest verified result:
 
 ```text
-18 passed
+66 passed
 ```
 
 The test suite covers:
