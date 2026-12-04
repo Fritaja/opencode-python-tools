@@ -1,7 +1,7 @@
 import pytest, httpx
 
 from api_reliability import (
-    is_retryable_status, 
+    is_retryable_status,
     retry_operation,
     calculate_retry_delay,
     calculate_retry_delay_with_jitter,
@@ -499,10 +499,3 @@ def test_retry_429_without_retry_after_uses_jitter():
 
     mock_jitter.assert_called_once_with(0, 1)
     mock_sleep.assert_called_once_with(0.75)
-
-
-
-
-
-
-
