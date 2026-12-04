@@ -1,10 +1,11 @@
 import os
 import time
-
 from openrouter import OpenRouter
 from pydantic import ValidationError
-
 from structured_output import NumberResult
+from openrouter.utils.retries import RetryConfig, BackoffStrategy
+from api_reliability import retry_operation
+
 
 
 def validate_ai_response(content: str) -> NumberResult:
@@ -27,16 +28,35 @@ def extract_usage(usage):
     }
 
 
+def create_retry_config() -> RetryConfig:
+    return RetryConfig(
+        strategy="none",
+        backoff=BackoffStrategy(
+            initial_interval=1000,
+            max_interval=10000,
+            exponent=2.0,
+            max_elapsed_time=30000,
+        ),
+        retry_connection_errors=False,
+    )
+
+
 def classify_number_with_ai(number: float) -> NumberResult:
     api_key = os.getenv("OPENROUTER_API_KEY")
 
     if not api_key:
         raise RuntimeError("OpenRouter API key is missing.")
 
-    with OpenRouter(api_key=api_key) as client:
-        response = client.chat.send(
-            model="openai/gpt-4o-mini",
-            messages=[
+    with OpenRouter(
+        api_key=api_key,
+        retry_config=create_retry_config(),
+        timeout_ms=30000,
+    ) as client:
+
+        def send_request():
+            return client.chat.send(
+                model="openai/gpt-4o-mini",
+                messages=[
                 {
                     "role": "user",
                     "content": (
@@ -47,7 +67,7 @@ def classify_number_with_ai(number: float) -> NumberResult:
                     ),
                 }
             ],
-            response_format={
+                response_format={
                 "type": "json_schema",
                 "json_schema": {
                     "name": "number_result",
@@ -61,6 +81,15 @@ def classify_number_with_ai(number: float) -> NumberResult:
             max_completion_tokens=120,
             stream=False,
         )
+
+
+        response = retry_operation(
+            send_request,
+            max_attempts=3,
+            delay=1,
+            max_delay=10,
+        )
+
 
     content = response.choices[0].message.content
 
